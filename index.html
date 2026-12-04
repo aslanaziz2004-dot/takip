@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1116">
+<meta name="robots" content="noindex, nofollow">
+<title>Takip</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--text:#14181f;--muted:#6b7280;--line:#e3e6eb;--accent:#2563eb;--bad:#b91c1c}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1116;--card:#181c23;--text:#e7eaef;--muted:#8b94a3;--line:#272c35;--accent:#5b9cff;--bad:#f87171}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#kilit{max-width:360px;margin:20vh auto 0;padding:0 16px;display:flex;flex-direction:column;gap:12px}
+#kilit h1{margin:0;font-size:22px}
+#kilit input[type=password]{width:100%;padding:12px;font:inherit;font-size:16px;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px}
+#kilit button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:12px;background:var(--accent);color:#fff;cursor:pointer}
+#kilit label{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--muted)}
+#hata{margin:0;color:var(--bad);min-height:1.4em}
+</style>
+</head>
+<body>
+<main id="app">
+<form id="kilit">
+<h1>Takip</h1>
+<input type="password" id="sifre" placeholder="Şifre" autocomplete="current-password" required>
+<label><input type="checkbox" id="hatirla" checked> Bu telefonda hatırla</label>
+<button>Aç</button>
+<p id="hata"></p>
+</form>
+</main>
+<script>
+(async () => {
+  const $ = id => document.getElementById(id);
+  const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const enc = await (await fetch('app.enc')).json();
+  async function ac(pass) {
+    const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64(enc.salt), iterations: enc.iter, hash: 'SHA-256' },
+      km, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(enc.iv) }, key, b64(enc.data));
+    return JSON.parse(new TextDecoder().decode(plain));
+  }
+  function calistir(p) {
+    const st = document.createElement('style');
+    st.textContent = p.css;
+    document.head.appendChild(st);
+    const sc = document.createElement('script');
+    sc.textContent = p.js;
+    document.body.appendChild(sc);
+  }
+  let kayit = null;
+  try { kayit = localStorage.getItem('takip.sifre'); } catch (e) { /* depolama yok */ }
+  if (kayit) {
+    try { calistir(await ac(kayit)); return; }
+    catch (e) { try { localStorage.removeItem('takip.sifre'); } catch (e2) { /* yok */ } }
+  }
+  $('kilit').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('hata').textContent = '';
+    const pass = $('sifre').value;
+    try {
+      const p = await ac(pass);
+      if ($('hatirla').checked) { try { localStorage.setItem('takip.sifre', pass); } catch (e2) { /* yok */ } }
+      calistir(p);
+    } catch (err) { $('hata').textContent = 'Şifre yanlış.'; }
+  });
+})();
+</script>
+</body>
+</html>
